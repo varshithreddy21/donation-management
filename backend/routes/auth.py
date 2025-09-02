@@ -87,3 +87,48 @@ def change_password():
     except Exception as e:
         db.session.rollback()
         return jsonify({'error': str(e)}), 500
+
+@auth_bp.route('/verify', methods=['GET'])
+@jwt_required()
+def verify_token():
+    """Verify if the current token is valid"""
+    try:
+        admin_id = get_jwt_identity()
+        admin = Admin.query.get(int(admin_id))
+        
+        if not admin:
+            return jsonify({'error': 'Admin not found'}), 404
+        
+        return jsonify({
+            'valid': True,
+            'admin': admin.to_dict()
+        }), 200
+        
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@auth_bp.route('/profile', methods=['GET'])
+@jwt_required()
+def get_profile():
+    """Get current admin profile - alias for /me endpoint"""
+    try:
+        admin_id = get_jwt_identity()
+        admin = Admin.query.get(int(admin_id))
+        
+        if not admin:
+            return jsonify({'error': 'Admin not found'}), 404
+        
+        return jsonify({'admin': admin.to_dict()}), 200
+        
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@auth_bp.route('/logout', methods=['POST'])
+@jwt_required()
+def logout():
+    """Logout endpoint - token invalidation would be handled on frontend"""
+    try:
+        return jsonify({'message': 'Logged out successfully'}), 200
+        
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500

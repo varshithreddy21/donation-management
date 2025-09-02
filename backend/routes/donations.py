@@ -8,6 +8,7 @@ from sqlalchemy import func, desc
 donations_bp = Blueprint('donations', __name__, url_prefix='/api/donations')
 
 @donations_bp.route('', methods=['GET'])
+@donations_bp.route('/', methods=['GET'])
 @jwt_required()
 def get_donations():
     try:
@@ -55,6 +56,7 @@ def get_donations():
         return jsonify({'error': str(e)}), 500
 
 @donations_bp.route('', methods=['POST'])
+@donations_bp.route('/', methods=['POST'])
 @jwt_required()
 def create_donation():
     try:
@@ -234,6 +236,53 @@ def resend_sms(donation_id):
         
     except Exception as e:
         db.session.rollback()
+        return jsonify({'error': str(e)}), 500
+
+@donations_bp.route('/check-devotee/<phone_number>', methods=['GET'])
+@jwt_required()
+def check_existing_devotee(phone_number):
+    """Check if a devotee with this phone number already exists"""
+    try:
+        # Format phone number to ensure consistency
+        if not phone_number.startswith('+'):
+            if phone_number.startswith('91'):
+                phone_number = '+' + phone_number
+            elif phone_number.startswith('0'):
+                phone_number = '+91' + phone_number[1:]
+            else:
+                phone_number = '+91' + phone_number
+        
+        # Find existing donations for this phone number
+        existing_donations = Donation.query.filter_by(phone_number=phone_number).order_by(desc(Donation.created_at)).all()
+        
+        if existing_donations:
+            # Get the most recent donation for devotee info
+            latest_donation = existing_donations[0]
+            
+            # Calculate total contributions
+            total_amount = sum(float(d.donation_amount) for d in existing_donations)
+            
+            return jsonify({
+                'exists': True,
+                'devotee_info': {
+                    'name': latest_donation.donor_name,
+                    'phone_number': latest_donation.phone_number,
+                    'email': latest_donation.email,
+                    'total_donations': len(existing_donations),
+                    'total_amount': total_amount,
+                    'last_donation_date': latest_donation.donation_date.isoformat(),
+                    'last_donation_amount': float(latest_donation.donation_amount)
+                },
+                'recent_donations': [d.to_dict() for d in existing_donations[:3]]  # Last 3 donations
+            }), 200
+        else:
+            return jsonify({
+                'exists': False,
+                'devotee_info': None,
+                'recent_donations': []
+            }), 200
+            
+    except Exception as e:
         return jsonify({'error': str(e)}), 500
 
 @donations_bp.route('/stats', methods=['GET'])
